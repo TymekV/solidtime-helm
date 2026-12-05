@@ -51,6 +51,12 @@ solidtime:
       endpoint: ""
       accessKeyId: ""
       secretAccessKey: ""
+    rateLimits:
+      authPerMinute: 200
+      guestPerMinute: 60
+    telemetry:
+      enabled: false
+      checkForUpdate: false
 
   app:
     replicaCount: 1

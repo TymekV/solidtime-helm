@@ -14,3 +14,7 @@ data:
   LOG_CHANNEL: {{ .Values.solidtime.config.logs.channel | quote }}
   LOG_LEVEL: {{ .Values.solidtime.config.logs.level | quote }}
   QUEUE_CONNECTION: {{ .Values.solidtime.config.queueConnection | quote }}
+  SCHEDULING_TASK_SELF_HOSTING_TELEMETRY: {{ .Values.solidtime.config.telemetry.enabled | quote }}
+  SCHEDULING_TASK_SELF_HOSTING_CHECK_FOR_UPDATE: {{ .Values.solidtime.config.telemetry.checkForUpdate | quote }}
+  API_RATE_LIMIT_AUTH_PER_MINUTE: {{ .Values.solidtime.config.rateLimits.authPerMinute | quote }}
+  API_RATE_LIMIT_GUEST_PER_MINUTE: {{ .Values.solidtime.config.rateLimits.guestPerMinute | quote }}
