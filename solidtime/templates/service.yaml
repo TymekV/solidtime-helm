@@ -1,9 +1,11 @@
+{{- /* Only the http component listens on a port, so only it gets a Service. */ -}}
+{{- if .Values.solidtime.app.enabled -}}
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "solidtime.fullname" . }}
+  name: {{ include "solidtime.fullname" . }}-app
   labels:
-    {{- include "solidtime.labels" . | nindent 4 }}
+    {{- include "solidtime.component.labels" (dict "root" $ "component" "app") | nindent 4 }}
 spec:
   type: {{ .Values.service.type }}
   ports:
@@ -12,4 +14,5 @@ spec:
       protocol: TCP
       name: http
   selector:
-    {{- include "solidtime.selectorLabels" . | nindent 4 }}
+    {{- include "solidtime.component.selectorLabels" (dict "root" $ "component" "app") | nindent 4 }}
+{{- end }}

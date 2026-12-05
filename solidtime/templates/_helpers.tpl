@@ -43,33 +43,27 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
 {{/*
+Component labels.
+Usage: include "solidtime.component.labels" (dict "root" $ "component" "app")
+*/}}
+{{- define "solidtime.component.labels" -}}
+{{ include "solidtime.labels" .root }}
+app.kubernetes.io/component: {{ .component }}
+{{- end }}
+
+{{/*
+Component selector labels.
+Usage: include "solidtime.component.selectorLabels" (dict "root" $ "component" "app")
+*/}}
+{{- define "solidtime.component.selectorLabels" -}}
+{{ include "solidtime.selectorLabels" .root }}
+app.kubernetes.io/component: {{ .component }}
+{{- end }}
+
+{{/*
 Selector labels
 */}}
 {{- define "solidtime.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "solidtime.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
-{{- end }}
-
-{{/*
-App selector labels
-*/}}
-{{- define "solidtime.app.selectorLabels" -}}
-{{ include "solidtime.selectorLabels" }}
-app.kubernetes.io/component: app
-{{- end }}
-
-{{/*
-Scheduler selector labels
-*/}}
-{{- define "solidtime.scheduler.selectorLabels" -}}
-{{ include "solidtime.selectorLabels" }}
-app.kubernetes.io/component: scheduler
-{{- end }}
-
-{{/*
-Queue selector labels
-*/}}
-{{- define "solidtime.queue.selectorLabels" -}}
-{{ include "solidtime.selectorLabels" }}
-app.kubernetes.io/component: queue
 {{- end }}

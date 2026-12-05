@@ -1,11 +1,12 @@
-# This will set the replicaset count more information can be found here: https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/
+# Default replica count, used for any component that does not set its own
+# `replicaCount` below. See https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/
 replicaCount: 1
 
 solidtime:
   image:
     repository: solidtime/solidtime
     pullPolicy: IfNotPresent
-    tag: "latest"
+    tag: ""
 
   config:
     env: production
@@ -59,54 +60,101 @@ solidtime:
       checkForUpdate: false
 
   app:
+    enabled: true
     replicaCount: 1
-    strategyType: RollingUpdate
+    # Port the built-in web server (octane/frankenphp) listens on inside the container.
+    containerPort: 8000
+    # Deployment strategy, see
+    # https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#strategy
+    # Set `type: Recreate` if the component must never run concurrently (for
+    # example when it uses a ReadWriteOnce volume).
+    strategy:
+      type: RollingUpdate
     livenessProbe:
       httpGet:
         path: /health-check/up
         port: http
+      initialDelaySeconds: 15
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
     readinessProbe:
       httpGet:
         path: /health-check/up
         port: http
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    # Set to enable a startupProbe for slow first starts (e.g. while migrations run):
+    # startupProbe:
+    #   httpGet:
+    #     path: /health-check/up
+    #     port: http
+    #   failureThreshold: 30
+    #   periodSeconds: 5
+    resources: {}
+    # Extra environment variables for this component only.
+    extraEnv: []
 
   scheduler:
+    enabled: true
     replicaCount: 1
-    strategyType: Recreate
+    # The scheduler must never run twice at the same time.
+    strategy:
+      type: Recreate
+    # The scheduler does not listen on a port, so it is probed with the
+    # `healthcheck` binary that ships inside the image.
     livenessProbe:
       exec:
         command: ["healthcheck"]
+      initialDelaySeconds: 15
+      periodSeconds: 30
+      timeoutSeconds: 5
+      failureThreshold: 3
     readinessProbe:
       exec:
         command: ["healthcheck"]
+      initialDelaySeconds: 5
+      periodSeconds: 30
+      timeoutSeconds: 5
+      failureThreshold: 3
+    resources: {}
+    extraEnv: []
 
   queue:
+    enabled: true
     replicaCount: 1
-    strategyType: Recreate
+    strategy:
+      type: Recreate
+    # CONTAINER_MODE=worker requires WORKER_COMMAND to be set.
+    workerCommand: "php /var/www/html/artisan queue:work"
+    # The queue worker does not listen on a port, so it is probed with the
+    # `healthcheck` binary that ships inside the image.
     livenessProbe:
       exec:
         command: ["healthcheck"]
+      initialDelaySeconds: 15
+      periodSeconds: 30
+      timeoutSeconds: 5
+      failureThreshold: 3
     readinessProbe:
       exec:
         command: ["healthcheck"]
+      initialDelaySeconds: 5
+      periodSeconds: 30
+      timeoutSeconds: 5
+      failureThreshold: 3
+    # Give the worker time to finish the job it is working on before it is killed.
+    terminationGracePeriodSeconds: 60
+    resources: {}
+    extraEnv: []
 
 # This is for the secrets for pulling an image from a private repository more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
 imagePullSecrets: []
 # This is to override the chart name.
 nameOverride: ""
 fullnameOverride: ""
-
-# This section builds out the service account more information can be found here: https://kubernetes.io/docs/concepts/security/service-accounts/
-serviceAccount:
-  # Specifies whether a service account should be created.
-  create: true
-  # Automatically mount a ServiceAccount's API credentials?
-  automount: true
-  # Annotations to add to the service account.
-  annotations: {}
-  # The name of the service account to use.
-  # If not set and create is true, a name is generated using the fullname template.
-  name: ""
 
 # This is for setting Kubernetes Annotations to a Pod.
 # For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/
@@ -131,6 +179,7 @@ service:
   # This sets the service type more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types
   type: ClusterIP
   # This sets the ports more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#field-spec-ports
+  # Traffic is forwarded to the `http` port of the app container (solidtime.app.containerPort).
   port: 80
 
 # This block is for setting up the ingress for more information can be found here: https://kubernetes.io/docs/concepts/services-networking/ingress/
@@ -201,14 +250,6 @@ resources: {}
   #   memory: 128Mi
 
 # This is to setup the liveness and readiness probes more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
-
-# This section is for setting up autoscaling more information can be found here: https://kubernetes.io/docs/concepts/workloads/autoscaling/
-autoscaling:
-  enabled: false
-  minReplicas: 1
-  maxReplicas: 100
-  targetCPUUtilizationPercentage: 80
-  # targetMemoryUtilizationPercentage: 80
 
 # Additional volumes on the output Deployment definition.
 volumes: []

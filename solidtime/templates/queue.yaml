@@ -1,0 +1,11 @@
+{{- /* Laravel queue worker. CONTAINER_MODE=worker requires WORKER_COMMAND to be set. */ -}}
+{{- $config := .Values.solidtime.queue -}}
+{{- if $config.enabled -}}
+{{- include "solidtime.deployment" (dict
+      "root" $
+      "component" "queue"
+      "config" $config
+      "containerMode" "worker"
+      "workerCommand" $config.workerCommand
+    ) }}
+{{- end }}

@@ -1,0 +1,10 @@
+{{- /* Starts the Laravel scheduler (replaces a cronjob). */ -}}
+{{- $config := .Values.solidtime.scheduler -}}
+{{- if $config.enabled -}}
+{{- include "solidtime.deployment" (dict
+      "root" $
+      "component" "scheduler"
+      "config" $config
+      "containerMode" "scheduler"
+    ) }}
+{{- end }}

@@ -1,0 +1,11 @@
+{{- /* HTTP server component. It is the only component that serves traffic and therefore the only one with a Service. */ -}}
+{{- $config := .Values.solidtime.app -}}
+{{- if $config.enabled -}}
+{{- include "solidtime.deployment" (dict
+      "root" $
+      "component" "app"
+      "config" $config
+      "containerMode" "http"
+      "containerPort" ($config.containerPort | default 8000)
+    ) }}
+{{- end }}

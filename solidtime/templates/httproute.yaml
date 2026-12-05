@@ -1,37 +1,38 @@
-{{- if .Values.httpRoute.enabled -}}
-{{- $fullName := include "solidtime.fullname" . -}}
+{{- if and .Values.httpRoute.enabled .Values.solidtime.app.enabled -}}
+{{- $svcName := printf "%s-app" (include "solidtime.fullname" .) -}}
 {{- $svcPort := .Values.service.port -}}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
-  name: {{ $fullName }}
+  name: {{ include "solidtime.fullname" . }}
   labels:
-    {{- include "solidtime.labels" . | nindent 4 }}
+    {{- include "solidtime.component.labels" (dict "root" $ "component" "app") | nindent 4 }}
   {{- with .Values.httpRoute.annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
+  {{- with .Values.httpRoute.parentRefs }}
   parentRefs:
-    {{- with .Values.httpRoute.parentRefs }}
-      {{- toYaml . | nindent 4 }}
-    {{- end }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   {{- with .Values.httpRoute.hostnames }}
   hostnames:
     {{- toYaml . | nindent 4 }}
   {{- end }}
   rules:
     {{- range .Values.httpRoute.rules }}
-    {{- with .matches }}
-    - matches:
-      {{- toYaml . | nindent 8 }}
-    {{- end }}
-    {{- with .filters }}
+    -
+      {{- with .matches }}
+      matches:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .filters }}
       filters:
-      {{- toYaml . | nindent 8 }}
-    {{- end }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       backendRefs:
-        - name: {{ $fullName }}
+        - name: {{ $svcName }}
           port: {{ $svcPort }}
           weight: 1
     {{- end }}
