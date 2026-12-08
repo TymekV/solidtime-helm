@@ -15,6 +15,7 @@ solidtime:
     forceHttps: true
     enableRegistration: true
     trustedProxies: "0.0.0.0/0,2000:0:0:0:0:0:0:0/3"
+    # Generate app keys by running the following command: `docker run solidtime/solidtime:latest php artisan self-host:generate-keys`
     # The application key is mainly used to encrypt the session cookies.
     appKey: ""
     passport:
