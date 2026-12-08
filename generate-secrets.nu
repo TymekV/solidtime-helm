@@ -6,10 +6,10 @@ let values = {
     solidtime: {
         config: {
             appKey: $keys.APP_KEY
-        }
-        passport: {
-            privateKey: $keys.PASSPORT_PRIVATE_KEY
-            publicKey: $keys.PASSPORT_PUBLIC_KEY
+            passport: {
+                privateKey: $keys.PASSPORT_PRIVATE_KEY
+                publicKey: $keys.PASSPORT_PUBLIC_KEY
+            }
         }
     }
 }
