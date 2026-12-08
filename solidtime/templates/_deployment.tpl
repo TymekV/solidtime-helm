@@ -85,6 +85,9 @@ spec:
             - name: WORKER_COMMAND
               value: {{ . | quote }}
             {{- end }}
+            {{- with include "solidtime.secretEnvRefs" $root }}
+            {{- . | nindent 12 }}
+            {{- end }}
             {{- with $componentValues.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

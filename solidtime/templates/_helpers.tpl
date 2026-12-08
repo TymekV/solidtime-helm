@@ -67,3 +67,81 @@ Selector labels
 app.kubernetes.io/name: {{ include "solidtime.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
+
+{{/*
+Env entry for a setting that can be supplied inline or read from an existing
+Secret. A setting is either a plain value (inline) or a map:
+
+  region: eu-central-1                                # inline shorthand
+  region:                                             # or from a Secret
+    secretKeyRef:
+      name: my-s3-credentials
+      key: region
+
+Inline values are rendered elsewhere (ConfigMap or the chart's own Secret);
+this helper only emits the `valueFrom` entry, and nothing when no reference is
+configured.
+
+Usage:
+  include "solidtime.secretEnv" (dict
+    "name" "S3_REGION"
+    "path" "solidtime.config.filesystem.region"
+    "pair" .Values.solidtime.config.filesystem.region
+  )
+*/}}
+{{- define "solidtime.secretEnv" -}}
+{{- $pair := .pair -}}
+{{- if kindIs "map" $pair -}}
+{{- $ref := $pair.secretKeyRef | default dict -}}
+{{- if or (and $ref.name (not $ref.key)) (and $ref.key (not $ref.name)) -}}
+{{- fail (printf "%s.secretKeyRef requires both `name` and `key`" .path) -}}
+{{- end -}}
+{{- if and $pair.value $ref.name -}}
+{{- fail (printf "set only one of %s (inline) and %s.secretKeyRef" .path .path) -}}
+{{- end -}}
+{{- if and $ref.name $ref.key }}
+- name: {{ .name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $ref.name }}
+      key: {{ $ref.key }}
+      {{- with $ref.optional }}
+      optional: {{ . }}
+      {{- end }}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Inline value of a setting, i.e. its plain value or its `value` field. Empty when
+the setting is taken from a Secret instead.
+
+Usage:
+  include "solidtime.secretValue" (dict "pair" .Values.solidtime.config.filesystem.region)
+*/}}
+{{- define "solidtime.secretValue" -}}
+{{- if kindIs "map" .pair -}}
+{{- .pair.value | default "" -}}
+{{- else -}}
+{{- .pair | default "" -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Env entries for every value that may come from an existing Secret instead of the
+values. The matching inline `value`s are rendered into the chart's own Secret,
+which the workloads consume through `envFrom`.
+*/}}
+{{- define "solidtime.secretEnvRefs" -}}
+{{- $config := .Values.solidtime.config -}}
+{{- $filesystem := $config.filesystem | default dict -}}
+{{- $items := list -}}
+{{- $items = append $items (include "solidtime.secretEnv" (dict "name" "DB_URL" "path" "solidtime.config.database.url" "pair" $config.database.url)) -}}
+{{- $items = append $items (include "solidtime.secretEnv" (dict "name" "S3_ACCESS_KEY_ID" "path" "solidtime.config.filesystem.accessKeyId" "pair" $filesystem.accessKeyId)) -}}
+{{- $items = append $items (include "solidtime.secretEnv" (dict "name" "S3_SECRET_ACCESS_KEY" "path" "solidtime.config.filesystem.secretAccessKey" "pair" $filesystem.secretAccessKey)) -}}
+{{- $items = append $items (include "solidtime.secretEnv" (dict "name" "S3_REGION" "path" "solidtime.config.filesystem.region" "pair" $filesystem.region)) -}}
+{{- $items = append $items (include "solidtime.secretEnv" (dict "name" "S3_BUCKET" "path" "solidtime.config.filesystem.bucket" "pair" $filesystem.bucket)) -}}
+{{- $items = append $items (include "solidtime.secretEnv" (dict "name" "S3_ENDPOINT" "path" "solidtime.config.filesystem.endpoint" "pair" $filesystem.endpoint)) -}}
+{{- $items = append $items (include "solidtime.secretEnv" (dict "name" "S3_URL" "path" "solidtime.config.filesystem.url" "pair" $filesystem.url)) -}}
+{{- join "" $items | trim -}}
+{{- end }}

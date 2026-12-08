@@ -29,11 +29,20 @@ solidtime:
       channel: stderr
       level: debug
     database:
-      url:
-        value: ""
-        secretKeyRef:
-          name: ""
-          key: ""
+      # The database URL can either be given inline or read from an existing
+      # Secret in the same namespace. Set exactly one of `value` and
+      # `secretKeyRef`:
+      #
+      #   url:
+      #     value: "pgsql://solidtime:password@postgres:5432/solidtime"
+      #
+      #   url:
+      #     secretKeyRef:
+      #       name: my-database-credentials
+      #       key: DB_URL
+      #
+      # A plain string is shorthand for `value`.
+      url: null
     mail:
       mailer: smtp
       host: "smtp.tem.scw.cloud"
@@ -44,15 +53,46 @@ solidtime:
       username: ""
       password: ""
     queueConnection: database
-    # TODO: Wire up filesystem and add PVC for `local`
+    # Storage for uploaded files. `local` is not supported yet (no volume and no
+    # PVC is created for it), so use `s3` or any S3 compatible service.
     filesystem:
       disk: s3
       publicDisk: s3
-      region: ""
-      bucket: ""
-      endpoint: ""
-      accessKeyId: ""
-      secretAccessKey: ""
+      #
+      # Every setting below is either a plain value (kept in the chart's
+      # ConfigMap or Secret) or a reference to a key of an existing Secret in the
+      # same namespace, which is injected as an env `valueFrom` and never shows
+      # up in the chart's own resources:
+      #
+      #   region: eu-central-1
+      #
+      #   region:
+      #     secretKeyRef:
+      #       name: my-s3-credentials
+      #       key: region
+      #
+      region: null
+      bucket: null
+      # Full URL of the S3 endpoint, e.g. "https://s3.example.com".
+      endpoint: null
+      # Base URL used for public and temporary file URLs, usually
+      # "<endpoint>/<bucket>". Falls back to the AWS URL when empty.
+      url: null
+      # Required by most S3 compatible services (MinIO, rustfs, Ceph, ...).
+      usePathStyleEndpoint: false
+      # The credentials accept the same two forms, e.g. with the keys of an
+      # existing Secret:
+      #
+      #   accessKeyId:
+      #     secretKeyRef:
+      #       name: my-s3-credentials
+      #       key: access-key-id
+      #   secretAccessKey:
+      #     secretKeyRef:
+      #       name: my-s3-credentials
+      #       key: secret-access-key
+      accessKeyId: null
+      secretAccessKey: null
     rateLimits:
       authPerMinute: 200
       guestPerMinute: 60

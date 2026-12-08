@@ -114,9 +114,15 @@ spec:
           args:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- with $config.extraEnv }}
+          {{- $secretEnv := include "solidtime.secretEnvRefs" $ }}
+          {{- with (or $secretEnv $config.extraEnv) }}
           env:
+            {{- with $secretEnv }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with $config.extraEnv }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
           envFrom:
             - configMapRef:

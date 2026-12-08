@@ -1,3 +1,11 @@
+{{- $config := .Values.solidtime.config -}}
+{{- $filesystem := $config.filesystem -}}
+{{- $settings := list
+      (dict "env" "S3_REGION" "pair" $filesystem.region)
+      (dict "env" "S3_BUCKET" "pair" $filesystem.bucket)
+      (dict "env" "S3_ENDPOINT" "pair" $filesystem.endpoint)
+      (dict "env" "S3_URL" "pair" $filesystem.url)
+-}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -5,16 +13,29 @@ metadata:
   labels:
     {{- include "solidtime.labels" . | nindent 4 }}
 data:
-  APP_ENV: {{ .Values.solidtime.config.env | quote }}
-  APP_DEBUG: {{ .Values.solidtime.config.debug | quote }}
-  APP_URL: {{ .Values.solidtime.config.url | quote }}
-  APP_FORCE_HTTPS: {{ .Values.solidtime.config.forceHttps | quote }}
-  APP_ENABLE_REGISTRATION: {{ .Values.solidtime.config.enableRegistration | quote }}
-  TRUSTED_PROXIES: {{ .Values.solidtime.config.trustedProxies | quote }}
-  LOG_CHANNEL: {{ .Values.solidtime.config.logs.channel | quote }}
-  LOG_LEVEL: {{ .Values.solidtime.config.logs.level | quote }}
-  QUEUE_CONNECTION: {{ .Values.solidtime.config.queueConnection | quote }}
-  SCHEDULING_TASK_SELF_HOSTING_TELEMETRY: {{ .Values.solidtime.config.telemetry.enabled | quote }}
-  SCHEDULING_TASK_SELF_HOSTING_CHECK_FOR_UPDATE: {{ .Values.solidtime.config.telemetry.checkForUpdate | quote }}
-  API_RATE_LIMIT_AUTH_PER_MINUTE: {{ .Values.solidtime.config.rateLimits.authPerMinute | quote }}
-  API_RATE_LIMIT_GUEST_PER_MINUTE: {{ .Values.solidtime.config.rateLimits.guestPerMinute | quote }}
+  APP_ENV: {{ $config.env | quote }}
+  APP_DEBUG: {{ $config.debug | quote }}
+  APP_URL: {{ $config.url | quote }}
+  APP_FORCE_HTTPS: {{ $config.forceHttps | quote }}
+  APP_ENABLE_REGISTRATION: {{ $config.enableRegistration | quote }}
+  TRUSTED_PROXIES: {{ $config.trustedProxies | quote }}
+  LOG_CHANNEL: {{ $config.logs.channel | quote }}
+  LOG_LEVEL: {{ $config.logs.level | quote }}
+  QUEUE_CONNECTION: {{ $config.queueConnection | quote }}
+  SCHEDULING_TASK_SELF_HOSTING_TELEMETRY: {{ $config.telemetry.enabled | quote }}
+  SCHEDULING_TASK_SELF_HOSTING_CHECK_FOR_UPDATE: {{ $config.telemetry.checkForUpdate | quote }}
+  API_RATE_LIMIT_AUTH_PER_MINUTE: {{ $config.rateLimits.authPerMinute | quote }}
+  API_RATE_LIMIT_GUEST_PER_MINUTE: {{ $config.rateLimits.guestPerMinute | quote }}
+  FILESYSTEM_DISK: {{ $filesystem.disk | quote }}
+  PUBLIC_FILESYSTEM_DISK: {{ $filesystem.publicDisk | quote }}
+  S3_USE_PATH_STYLE_ENDPOINT: {{ $filesystem.usePathStyleEndpoint | quote }}
+  {{- /*
+    Settings can come from an existing Secret instead; those are injected as env
+    `valueFrom` entries (see solidtime.secretEnvRefs), so only inline values are
+    part of this ConfigMap.
+  */}}
+  {{- range $setting := $settings }}
+  {{- with include "solidtime.secretValue" (dict "pair" $setting.pair) }}
+  {{ $setting.env }}: {{ . | quote }}
+  {{- end }}
+  {{- end }}
