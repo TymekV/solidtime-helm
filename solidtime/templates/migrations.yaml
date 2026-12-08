@@ -1,0 +1,150 @@
+{{- /*
+Database migrations.
+
+solidtime requires `php artisan migrate --force` on every install and after every
+update. Instead of enabling AUTO_DB_MIGRATE (which makes every app pod migrate on
+startup) the chart runs the migrations exactly once, in a Job.
+
+The image entrypoint (`start-container`) only starts a long running service when
+it is called without arguments; passing a command makes the container run the
+migrations and exit.
+
+The Job is a regular release resource by default. Since a Job's pod template is
+immutable, its name carries a checksum of everything that goes into the pod: a
+changed image or pod spec produces a new Job (and Helm prunes the previous one),
+while an unchanged release leaves the finished Job alone.
+*/ -}}
+{{- $config := .Values.solidtime.migrations -}}
+{{- if $config.enabled -}}
+{{- $component := "migrations" -}}
+{{- $image := .Values.solidtime.image -}}
+{{- $imageRef := printf "%s:%s" $image.repository ($image.tag | default .Chart.AppVersion) -}}
+{{- $resources := $config.resources | default .Values.resources -}}
+{{- $volumeMounts := $config.volumeMounts | default .Values.volumeMounts -}}
+{{- $nodeSelector := $config.nodeSelector | default .Values.nodeSelector -}}
+{{- $affinity := $config.affinity | default .Values.affinity -}}
+{{- $tolerations := $config.tolerations | default .Values.tolerations -}}
+{{- $podAnnotations := $config.podAnnotations | default .Values.podAnnotations -}}
+{{- $isHook := and $config.hook $config.hook.enabled -}}
+{{- $name := printf "%s-%s" (include "solidtime.fullname" .) $component -}}
+{{- if not $isHook -}}
+{{- $inputs := dict
+      "image" $imageRef
+      "command" $config.command
+      "args" $config.args
+      "extraEnv" $config.extraEnv
+      "resources" $resources
+      "volumeMounts" $volumeMounts
+      "volumes" .Values.volumes
+      "imagePullSecrets" .Values.imagePullSecrets
+      "podSecurityContext" .Values.podSecurityContext
+      "securityContext" .Values.securityContext
+      "podLabels" .Values.podLabels
+      "podAnnotations" $podAnnotations
+      "nodeSelector" $nodeSelector
+      "affinity" $affinity
+      "tolerations" $tolerations
+-}}
+{{- $name = printf "%s-%s" $name ($inputs | toYaml | sha256sum | trunc 10) -}}
+{{- end -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "solidtime.component.labels" (dict "root" $ "component" $component) | nindent 4 }}
+  {{- if $isHook }}
+  annotations:
+    {{- /* post-install (instead of pre-install) so the ConfigMap and Secret the Job
+           consumes already exist; pre-upgrade so the schema is current before the
+           new pods are rolled out. */}}
+    helm.sh/hook: {{ $config.hook.events | default "post-install,pre-upgrade" | quote }}
+    {{- with $config.hook.weight }}
+    helm.sh/hook-weight: {{ . | quote }}
+    {{- end }}
+    {{- with $config.hook.deletePolicy }}
+    {{- /* The pod template is immutable, so the previous hook Job has to go first. */}}
+    helm.sh/hook-delete-policy: {{ . | quote }}
+    {{- end }}
+  {{- end }}
+spec:
+  {{- with $config.backoffLimit }}
+  backoffLimit: {{ . }}
+  {{- end }}
+  {{- with $config.activeDeadlineSeconds }}
+  activeDeadlineSeconds: {{ . }}
+  {{- end }}
+  {{- with $config.ttlSecondsAfterFinished }}
+  ttlSecondsAfterFinished: {{ . }}
+  {{- end }}
+  template:
+    metadata:
+      {{- with $podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "solidtime.component.selectorLabels" (dict "root" $ "component" $component) | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      restartPolicy: Never
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $component }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: {{ $imageRef | quote }}
+          imagePullPolicy: {{ $image.pullPolicy }}
+          {{- with $config.command }}
+          command:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $config.args }}
+          args:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $config.extraEnv }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "solidtime.fullname" $ }}-config
+            - secretRef:
+                name: {{ include "solidtime.fullname" $ }}-secret
+          {{- with $resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $volumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.volumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

@@ -150,6 +150,45 @@ solidtime:
     resources: {}
     extraEnv: []
 
+  # Database migrations.
+  migrations:
+    enabled: true
+    # Arguments passed to the container. The image entrypoint only starts a long
+    # running service when it is called without arguments, so this runs the
+    # migrations and exits.
+    command:
+      - php
+      - artisan
+      - migrate
+      - --force
+      # Guards against two runs at the same time. Requires a cache store that
+      # supports atomic locks.
+      - --isolated
+    # How often a failed migration is retried before the Job is marked failed.
+    backoffLimit: 1
+    # Abort a stuck migration (e.g. database unreachable) after this many seconds.
+    activeDeadlineSeconds: 600
+    # Delete the finished Job after this many seconds. Leave empty to keep it: the
+    # logs of a failed migration stay available and, as long as nothing else
+    # changes, an unchanged release does not run the migrations again.
+    ttlSecondsAfterFinished: ""
+    # Run the Job as a Helm hook instead of as a regular release resource. Hooks
+    # are executed (and their result waited for) as part of `helm install` and
+    # `helm upgrade`, so a failing migration aborts the release. Note that
+    # `post-install` hooks only run after `--wait` has seen the app as ready, so
+    # combining this with `helm install --wait` on a fresh database can time out.
+    hook:
+      enabled: true
+      # post-install: the ConfigMap and Secret the Job consumes already exist.
+      # pre-upgrade: the schema is current before the new pods are rolled out.
+      events: post-install,pre-upgrade
+      # Hooks with a lower weight run first.
+      weight: -5
+      # A Job's pod template is immutable, so the previous one has to go first.
+      deletePolicy: before-hook-creation
+    resources: {}
+    extraEnv: []
+
 # This is for the secrets for pulling an image from a private repository more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
 imagePullSecrets: []
 # This is to override the chart name.

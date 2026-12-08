@@ -33,3 +33,9 @@
   echo "Visit http://127.0.0.1:8080 to use your application"
   kubectl --namespace {{ .Release.Namespace }} port-forward $POD_NAME 8080:$CONTAINER_PORT
 {{- end }}
+{{- if .Values.solidtime.migrations.enabled }}
+
+2. The database migrations run in a Job. Check its result with:
+  kubectl --namespace {{ .Release.Namespace }} get jobs -l "app.kubernetes.io/name={{ include "solidtime.name" . }},app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=migrations"
+  kubectl --namespace {{ .Release.Namespace }} logs -l "app.kubernetes.io/name={{ include "solidtime.name" . }},app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=migrations"
+{{- end }}
