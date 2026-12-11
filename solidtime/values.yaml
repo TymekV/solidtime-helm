@@ -96,6 +96,85 @@ solidtime:
     rateLimits:
       authPerMinute: 200
       guestPerMinute: 60
+    sso:
+      # Require SSO for every sign-in. When enabled, password authentication is
+      # disabled even if the OIDC provider is inactive or unreachable; only a
+      # verified super admin with a local password is exempt.
+      enforce: false
+      # Allow plain HTTP endpoints of the identity provider. `null` follows the
+      # application default: true in `local` and `testing`, false elsewhere. An
+      # explicit value overrides it in any environment. Keep this off in
+      # production; it only exists for local testing.
+      allowHttpEndpoints: null
+      # Per-IP outer limit for the SSO endpoints. The default is fine for shared
+      # egress IPs; starts and incomplete callbacks have tighter per-browser
+      # limits on top of it.
+      loginRateLimitPerMinute: 600
+      oidc:
+        # Let the built-in OIDC provider accept sign-ins. This is independent of
+        # `enforce`: enforcement can only work when the provider is enabled.
+        enabled: false
+        # Exact issuer URL, not the discovery URL. The endpoints are discovered
+        # from it.
+        issuer: null
+        # Confidential web client ID.
+        clientId: null
+        # Client secret. Like the other secret settings it accepts either an
+        # inline value or a reference to an existing Secret in the namespace:
+        #
+        #   clientSecret:
+        #     secretKeyRef:
+        #       name: my-oidc-client
+        #       key: client-secret
+        clientSecret: null
+        # Text of the public login button.
+        label: "Continue with SSO"
+        # Link a first-time OIDC sign-in to an eligible local account that has
+        # the same verified email address.
+        linkByEmail: false
+        # Exact email domains that may sign in. Empty means every domain is
+        # allowed (the configured IdP is trusted without an extra domain check).
+        # When set, a verified IdP email in one of the listed domains is required
+        # on every sign-in. No wildcards and no implicit subdomain matching.
+        allowedEmailDomains: []
+        # Just-in-time provisioning, either through the existing registration
+        # rules or through a valid, eligible organization mapping. Does not
+        # enable password signup.
+        autoProvision: false
+        # Reconcile managed memberships on every OIDC sign-in. Turning it off
+        # pauses the sync but does not remove access that was already granted.
+        roleSync: false
+        # JSON Pointer to the trusted role/group claim, for example
+        # `/realm_access/roles`. Required when `roleSync` is enabled.
+        roleClaim: ""
+        # Extra OAuth scopes for an IdP that needs one to return roles or groups.
+        # A list is rendered space separated (the OAuth scope delimiter); a plain
+        # string is used as is. Empty by default; `offline_access` is never added.
+        additionalScopes: []
+        # Role mappings file consumed when `roleSync` is enabled. Either put the
+        # rules inline (the chart creates a ConfigMap and mounts it), or point at
+        # an existing ConfigMap/Secret in the same namespace.
+        roleMappings:
+          # Inline rules, rendered into a read-only ConfigMap with these fields:
+          #
+          #   rules:
+          #     - claim: time-eng
+          #       organization: 9db4bfb8-a4f8-4e15-9866-e73e551a049e
+          #       role: employee
+          rules: []
+          # Use an existing ConfigMap instead of inline `rules`.
+          existingConfigMap: ""
+          # Use an existing Secret instead of inline `rules`.
+          existingSecret: ""
+          # Key of the existing ConfigMap/Secret that holds the JSON file.
+          key: role-mappings.json
+          # Path the file is mounted at inside the container. Must match
+          # SSO_OIDC_ROLE_MAPPINGS_FILE.
+          mountPath: /var/run/solidtime/sso/role-mappings.json
+        # Path to a role mappings file that you mount yourself. Only needed when
+        # none of `roleMappings.rules`, `roleMappings.existingConfigMap` and
+        # `roleMappings.existingSecret` is used.
+        roleMappingsFile: ""
     telemetry:
       enabled: false
       checkForUpdate: false

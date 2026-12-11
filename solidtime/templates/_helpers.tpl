@@ -135,6 +135,8 @@ which the workloads consume through `envFrom`.
 {{- define "solidtime.secretEnvRefs" -}}
 {{- $config := .Values.solidtime.config -}}
 {{- $filesystem := $config.filesystem | default dict -}}
+{{- $sso := $config.sso | default dict -}}
+{{- $oidc := $sso.oidc | default dict -}}
 {{- $items := list -}}
 {{- $items = append $items (include "solidtime.secretEnv" (dict "name" "DB_URL" "path" "solidtime.config.database.url" "pair" $config.database.url)) -}}
 {{- $items = append $items (include "solidtime.secretEnv" (dict "name" "S3_ACCESS_KEY_ID" "path" "solidtime.config.filesystem.accessKeyId" "pair" $filesystem.accessKeyId)) -}}
@@ -143,5 +145,134 @@ which the workloads consume through `envFrom`.
 {{- $items = append $items (include "solidtime.secretEnv" (dict "name" "S3_BUCKET" "path" "solidtime.config.filesystem.bucket" "pair" $filesystem.bucket)) -}}
 {{- $items = append $items (include "solidtime.secretEnv" (dict "name" "S3_ENDPOINT" "path" "solidtime.config.filesystem.endpoint" "pair" $filesystem.endpoint)) -}}
 {{- $items = append $items (include "solidtime.secretEnv" (dict "name" "S3_URL" "path" "solidtime.config.filesystem.url" "pair" $filesystem.url)) -}}
+{{- $items = append $items (include "solidtime.secretEnv" (dict "name" "SSO_OIDC_ISSUER" "path" "solidtime.config.sso.oidc.issuer" "pair" $oidc.issuer)) -}}
+{{- $items = append $items (include "solidtime.secretEnv" (dict "name" "SSO_OIDC_CLIENT_ID" "path" "solidtime.config.sso.oidc.clientId" "pair" $oidc.clientId)) -}}
+{{- $items = append $items (include "solidtime.secretEnv" (dict "name" "SSO_OIDC_CLIENT_SECRET" "path" "solidtime.config.sso.oidc.clientSecret" "pair" $oidc.clientSecret)) -}}
 {{- join "" $items | trim -}}
+{{- end }}
+{{/*
+True when the chart supplies the SSO role mappings file and therefore has to
+mount it into every workload.
+
+Usage:
+  include "solidtime.sso.roleMappings.mounts" $
+*/}}
+{{- define "solidtime.sso.roleMappings.mounts" -}}
+{{- $oidc := .Values.solidtime.config.sso.oidc | default dict -}}
+{{- $mappings := $oidc.roleMappings | default dict -}}
+{{- if or $mappings.rules $mappings.existingConfigMap $mappings.existingSecret -}}
+true
+{{- end -}}
+{{- end }}
+
+{{/*
+Volume that carries the SSO role mappings file. Inline rules are rendered into
+a ConfigMap of the chart; an existing ConfigMap or Secret can be used instead.
+*/}}
+{{- define "solidtime.sso.roleMappings.volume" -}}
+{{- $oidc := .Values.solidtime.config.sso.oidc | default dict -}}
+{{- $mappings := $oidc.roleMappings | default dict -}}
+{{- $key := $mappings.key | default "role-mappings.json" -}}
+name: solidtime-sso-role-mappings
+{{- if $mappings.existingSecret }}
+secret:
+  secretName: {{ $mappings.existingSecret | quote }}
+  items:
+    - key: {{ $key | quote }}
+      path: role-mappings.json
+{{- else if $mappings.existingConfigMap }}
+configMap:
+  name: {{ $mappings.existingConfigMap | quote }}
+  items:
+    - key: {{ $key | quote }}
+      path: role-mappings.json
+{{- else }}
+configMap:
+  name: {{ include "solidtime.fullname" . }}-sso-role-mappings
+{{- end }}
+{{- end }}
+
+{{/*
+Volume mount that places the SSO role mappings file at `mountPath`.
+*/}}
+{{- define "solidtime.sso.roleMappings.volumeMount" -}}
+{{- $oidc := .Values.solidtime.config.sso.oidc | default dict -}}
+{{- $mappings := $oidc.roleMappings | default dict -}}
+name: solidtime-sso-role-mappings
+mountPath: {{ $mappings.mountPath | default "/var/run/solidtime/sso/role-mappings.json" | quote }}
+subPath: role-mappings.json
+readOnly: true
+{{- end }}
+
+{{/*
+Value of SSO_OIDC_ROLE_MAPPINGS_FILE. Points at the chart managed mount when one
+is configured, otherwise at a path the user mounts themselves.
+*/}}
+{{- define "solidtime.sso.roleMappingsFile" -}}
+{{- $oidc := .Values.solidtime.config.sso.oidc | default dict -}}
+{{- $mappings := $oidc.roleMappings | default dict -}}
+{{- if or $mappings.rules $mappings.existingConfigMap $mappings.existingSecret -}}
+{{- $mappings.mountPath | default "/var/run/solidtime/sso/role-mappings.json" -}}
+{{- else -}}
+{{- $oidc.roleMappingsFile | default "" -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Value of SSO_ALLOW_HTTP_ENDPOINTS. An explicit value wins; otherwise it follows
+the application default (true in `local` and `testing`, false everywhere else).
+*/}}
+{{- define "solidtime.sso.allowHttpEndpoints" -}}
+{{- $config := .Values.solidtime.config -}}
+{{- $sso := $config.sso | default dict -}}
+{{- if kindIs "invalid" $sso.allowHttpEndpoints -}}
+{{- if has ($config.env | default "production") (list "local" "testing") -}}
+true
+{{- else -}}
+false
+{{- end -}}
+{{- else -}}
+{{- $sso.allowHttpEndpoints -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Value of SSO_OIDC_ALLOWED_EMAIL_DOMAINS. A list in values is joined with commas;
+a plain string is passed through. Empty means all domains are allowed.
+*/}}
+{{- define "solidtime.sso.allowedEmailDomains" -}}
+{{- $oidc := .Values.solidtime.config.sso.oidc | default dict -}}
+{{- if kindIs "slice" $oidc.allowedEmailDomains -}}
+{{- join "," $oidc.allowedEmailDomains -}}
+{{- else -}}
+{{- $oidc.allowedEmailDomains | default "" -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Value of SSO_OIDC_ADDITIONAL_SCOPES. A list is rendered space separated (the
+OAuth scope delimiter); a plain string is passed through.
+*/}}
+{{- define "solidtime.sso.additionalScopes" -}}
+{{- $oidc := .Values.solidtime.config.sso.oidc | default dict -}}
+{{- if kindIs "slice" $oidc.additionalScopes -}}
+{{- join " " $oidc.additionalScopes -}}
+{{- else -}}
+{{- $oidc.additionalScopes | default "" -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+True when a setting is configured, either inline or through a secretKeyRef.
+
+Usage:
+  include "solidtime.hasValue" (dict "pair" .Values.solidtime.config.sso.oidc.issuer)
+*/}}
+{{- define "solidtime.hasValue" -}}
+{{- $pair := .pair -}}
+{{- if kindIs "map" $pair -}}
+{{- if or $pair.value $pair.secretKeyRef -}}true{{- end -}}
+{{- else if $pair -}}
+true
+{{- end -}}
 {{- end }}

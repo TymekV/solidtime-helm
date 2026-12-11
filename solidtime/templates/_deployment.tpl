@@ -24,7 +24,12 @@ Usage:
 {{- $selectorLabels := include "solidtime.component.selectorLabels" (dict "root" $root "component" $component) -}}
 {{- $image := $root.Values.solidtime.image -}}
 {{- $resources := $componentValues.resources | default $root.Values.resources -}}
-{{- $volumeMounts := $componentValues.volumeMounts | default $root.Values.volumeMounts -}}
+{{- $volumeMounts := $componentValues.volumeMounts | default $root.Values.volumeMounts | default list -}}
+{{- $volumes := $root.Values.volumes | default list -}}
+{{- if eq (include "solidtime.sso.roleMappings.mounts" $root) "true" -}}
+{{- $volumeMounts = append $volumeMounts (include "solidtime.sso.roleMappings.volumeMount" $root | fromYaml) -}}
+{{- $volumes = append $volumes (include "solidtime.sso.roleMappings.volume" $root | fromYaml) -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -52,6 +57,7 @@ spec:
         {{- end }}
         checksum/secret: {{ include (print $root.Template.BasePath "/secret.yaml") $root | sha256sum }}
         checksum/config: {{ include (print $root.Template.BasePath "/config.yaml") $root | sha256sum }}
+        checksum/sso-role-mappings: {{ include (print $root.Template.BasePath "/sso-role-mappings.yaml") $root | sha256sum }}
       labels:
         {{- $selectorLabels | nindent 8 }}
         {{- with $root.Values.podLabels }}
@@ -121,7 +127,7 @@ spec:
       {{- with $componentValues.terminationGracePeriodSeconds }}
       terminationGracePeriodSeconds: {{ . }}
       {{- end }}
-      {{- with $root.Values.volumes }}
+      {{- with $volumes }}
       volumes:
         {{- toYaml . | nindent 8 }}
       {{- end }}

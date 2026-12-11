@@ -1,10 +1,43 @@
 {{- $config := .Values.solidtime.config -}}
 {{- $filesystem := $config.filesystem -}}
+{{- $sso := $config.sso | default dict -}}
+{{- $oidc := $sso.oidc | default dict -}}
+{{- $roleMappings := $oidc.roleMappings | default dict -}}
+{{- if and $roleMappings.rules (not (kindIs "slice" $roleMappings.rules)) -}}
+{{- fail "solidtime.config.sso.oidc.roleMappings.rules must be a list" -}}
+{{- end -}}
+{{- if and $roleMappings.rules (or $roleMappings.existingConfigMap $roleMappings.existingSecret) -}}
+{{- fail "set only one of solidtime.config.sso.oidc.roleMappings.rules and ...existingConfigMap / ...existingSecret" -}}
+{{- end -}}
+{{- if and $roleMappings.existingConfigMap $roleMappings.existingSecret -}}
+{{- fail "set only one of solidtime.config.sso.oidc.roleMappings.existingConfigMap and ...existingSecret" -}}
+{{- end -}}
+{{- if $oidc.enabled -}}
+{{- range $name := list "issuer" "clientId" "clientSecret" -}}
+{{- if not (include "solidtime.hasValue" (dict "pair" (index $oidc $name))) -}}
+{{- fail (printf "solidtime.config.sso.oidc.%s is required when the OIDC provider is enabled" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $roleMappingsFile := include "solidtime.sso.roleMappingsFile" . -}}
+{{- if and $roleMappingsFile (not (hasPrefix "/" $roleMappingsFile)) -}}
+{{- fail (printf "the SSO role mappings file path must be absolute, got %q" $roleMappingsFile) -}}
+{{- end -}}
+{{- if $oidc.roleSync -}}
+{{- if not $roleMappingsFile -}}
+{{- fail "solidtime.config.sso.oidc.roleSync is enabled but no role mappings file is configured: set ...roleMappings.rules, ...roleMappings.existingConfigMap, ...roleMappings.existingSecret or ...roleMappingsFile" -}}
+{{- end -}}
+{{- if not $oidc.roleClaim -}}
+{{- fail "solidtime.config.sso.oidc.roleClaim is required when role sync is enabled" -}}
+{{- end -}}
+{{- end -}}
 {{- $settings := list
       (dict "env" "S3_REGION" "pair" $filesystem.region)
       (dict "env" "S3_BUCKET" "pair" $filesystem.bucket)
       (dict "env" "S3_ENDPOINT" "pair" $filesystem.endpoint)
       (dict "env" "S3_URL" "pair" $filesystem.url)
+      (dict "env" "SSO_OIDC_ISSUER" "pair" $oidc.issuer)
+      (dict "env" "SSO_OIDC_CLIENT_ID" "pair" $oidc.clientId)
 -}}
 apiVersion: v1
 kind: ConfigMap
@@ -26,6 +59,18 @@ data:
   SCHEDULING_TASK_SELF_HOSTING_CHECK_FOR_UPDATE: {{ $config.telemetry.checkForUpdate | quote }}
   API_RATE_LIMIT_AUTH_PER_MINUTE: {{ $config.rateLimits.authPerMinute | quote }}
   API_RATE_LIMIT_GUEST_PER_MINUTE: {{ $config.rateLimits.guestPerMinute | quote }}
+  SSO_ENFORCE_SSO: {{ $sso.enforce | default false | quote }}
+  SSO_ALLOW_HTTP_ENDPOINTS: {{ include "solidtime.sso.allowHttpEndpoints" . | quote }}
+  SSO_LOGIN_RATE_LIMIT_PER_MINUTE: {{ $sso.loginRateLimitPerMinute | default 600 | quote }}
+  SSO_OIDC_ENABLED: {{ $oidc.enabled | default false | quote }}
+  SSO_OIDC_LABEL: {{ $oidc.label | default "Continue with SSO" | quote }}
+  SSO_OIDC_LINK_BY_EMAIL: {{ $oidc.linkByEmail | default false | quote }}
+  SSO_OIDC_ALLOWED_EMAIL_DOMAINS: {{ include "solidtime.sso.allowedEmailDomains" . | quote }}
+  SSO_OIDC_AUTO_PROVISION: {{ $oidc.autoProvision | default false | quote }}
+  SSO_OIDC_ROLE_SYNC: {{ $oidc.roleSync | default false | quote }}
+  SSO_OIDC_ROLE_CLAIM: {{ $oidc.roleClaim | default "" | quote }}
+  SSO_OIDC_ROLE_MAPPINGS_FILE: {{ include "solidtime.sso.roleMappingsFile" . | quote }}
+  SSO_OIDC_ADDITIONAL_SCOPES: {{ include "solidtime.sso.additionalScopes" . | quote }}
   FILESYSTEM_DISK: {{ $filesystem.disk | quote }}
   PUBLIC_FILESYSTEM_DISK: {{ $filesystem.publicDisk | quote }}
   S3_USE_PATH_STYLE_ENDPOINT: {{ $filesystem.usePathStyleEndpoint | quote }}

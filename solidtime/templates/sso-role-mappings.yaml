@@ -1,0 +1,30 @@
+{{- /*
+Role mappings for OIDC role sync.
+
+The application reads them from a read-only JSON file (SSO_OIDC_ROLE_MAPPINGS_FILE),
+so inline rules are rendered into a ConfigMap that is mounted into every
+workload. Use `roleMappings.existingConfigMap` or `roleMappings.existingSecret`
+to supply the file yourself instead.
+*/ -}}
+{{- $oidc := .Values.solidtime.config.sso.oidc | default dict -}}
+{{- $mappings := $oidc.roleMappings | default dict -}}
+{{- $rules := $mappings.rules | default list -}}
+{{- if and $rules (not (kindIs "slice" $rules)) -}}
+{{- fail "solidtime.config.sso.oidc.roleMappings.rules must be a list" -}}
+{{- end -}}
+{{- if $rules -}}
+{{- range $index, $rule := $rules -}}
+{{- if not (and $rule.claim $rule.organization $rule.role) -}}
+{{- fail (printf "solidtime.config.sso.oidc.roleMappings.rules[%d] requires `claim`, `organization` and `role`" $index) -}}
+{{- end -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "solidtime.fullname" . }}-sso-role-mappings
+  labels:
+    {{- include "solidtime.labels" . | nindent 4 }}
+data:
+  role-mappings.json: |
+{{ $rules | toPrettyJson | indent 4 }}
+{{- end }}
