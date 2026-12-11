@@ -152,7 +152,9 @@ which the workloads consume through `envFrom`.
 {{- end }}
 {{/*
 True when the chart supplies the SSO role mappings file and therefore has to
-mount it into every workload.
+mount it into the workloads that read it (app, queue, scheduler). The migration
+Job is deliberately excluded: it needs no SSO configuration and must not depend
+on the ConfigMap being created first.
 
 Usage:
   include "solidtime.sso.roleMappings.mounts" $

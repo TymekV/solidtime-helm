@@ -2,8 +2,9 @@
 Role mappings for OIDC role sync.
 
 The application reads them from a read-only JSON file (SSO_OIDC_ROLE_MAPPINGS_FILE),
-so inline rules are rendered into a ConfigMap that is mounted into every
-workload. Use `roleMappings.existingConfigMap` or `roleMappings.existingSecret`
+so inline rules are rendered into a ConfigMap that is mounted into the app
+workloads (app, queue, scheduler), never into the migration Job. Use
+`roleMappings.existingConfigMap` or `roleMappings.existingSecret`
 to supply the file yourself instead.
 */ -}}
 {{- $oidc := .Values.solidtime.config.sso.oidc | default dict -}}

@@ -22,10 +22,6 @@ while an unchanged release leaves the finished Job alone.
 {{- $resources := $config.resources | default .Values.resources -}}
 {{- $volumeMounts := $config.volumeMounts | default .Values.volumeMounts | default list -}}
 {{- $volumes := .Values.volumes | default list -}}
-{{- if eq (include "solidtime.sso.roleMappings.mounts" .) "true" -}}
-{{- $volumeMounts = append $volumeMounts (include "solidtime.sso.roleMappings.volumeMount" . | fromYaml) -}}
-{{- $volumes = append $volumes (include "solidtime.sso.roleMappings.volume" . | fromYaml) -}}
-{{- end -}}
 {{- $nodeSelector := $config.nodeSelector | default .Values.nodeSelector -}}
 {{- $affinity := $config.affinity | default .Values.affinity -}}
 {{- $tolerations := $config.tolerations | default .Values.tolerations -}}
@@ -40,7 +36,7 @@ while an unchanged release leaves the finished Job alone.
       "extraEnv" $config.extraEnv
       "resources" $resources
       "volumeMounts" $volumeMounts
-      "volumes" .Values.volumes
+      "volumes" $volumes
       "imagePullSecrets" .Values.imagePullSecrets
       "podSecurityContext" .Values.podSecurityContext
       "securityContext" .Values.securityContext
@@ -120,8 +116,18 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- $secretEnv := include "solidtime.secretEnvRefs" $ }}
-          {{- with (or $secretEnv $config.extraEnv) }}
+          {{- /* Migrations never log anyone in, so the Job mounts no SSO role
+                 mappings file. Blank the path the app workloads read, otherwise the
+                 Job would inherit a path that does not exist in its own container. */}}
+          {{- $noSsoEnv := list }}
+          {{- if eq (include "solidtime.sso.roleMappings.mounts" $) "true" }}
+          {{- $noSsoEnv = list (dict "name" "SSO_OIDC_ROLE_MAPPINGS_FILE" "value" "") }}
+          {{- end }}
+          {{- with (or $noSsoEnv $secretEnv $config.extraEnv) }}
           env:
+            {{- with $noSsoEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
             {{- with $secretEnv }}
             {{- . | nindent 12 }}
             {{- end }}
