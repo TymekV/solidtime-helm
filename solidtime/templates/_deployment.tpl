@@ -46,10 +46,12 @@ spec:
       {{- $selectorLabels | nindent 6 }}
   template:
     metadata:
-      {{- with $root.Values.podAnnotations }}
       annotations:
+        {{- with $root.Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
+        checksum/secret: {{ include (print $root.Template.BasePath "/secret.yaml") $root | sha256sum }}
+        checksum/config: {{ include (print $root.Template.BasePath "/config.yaml") $root | sha256sum }}
       labels:
         {{- $selectorLabels | nindent 8 }}
         {{- with $root.Values.podLabels }}
